@@ -67,24 +67,55 @@ To customize the SDK further, additional parameters can be passed to the `init()
 | `storage`                    | Custom storage connector for persisting user decisions and campaign data.                                                                                   | No           | array     | See [Storage](#storage) section |
 | `logger`                     | Toggle log levels for more insights or for debugging purposes. You can also customize your own transport in order to have better control over log messages. | No           | array     | See [Logger](#logger) section   |
 | `integrations`         | Callback function for integrating with third-party analytics services.                                              | No           | object      | See [Integrations](#integrations) section |
+| `onStatus`                   | Callback for SDK start updates. Each update is a status name such as `SDK_INITIALIZED`. See [SDK Status](#sdk-status).                                                       | No           | callable  | `function ($status) { ... }`    |
 
 Refer to the [official VWO documentation](https://developers.vwo.com/v2/docs/fme-php-install) for additional parameter details.
 
+### SDK Status
+
+Pass `onStatus` to `VWO::init()` to hear when the SDK starts. You get `SDK_INITIALIZING`, then `SDK_INITIALIZED` if ready, or `SDK_INIT_FAILED` if start failed. If start failed because settings could not be fetched or failed schema validation, `init()` still returns the client. Missing `sdkKey` / `accountId` still returns `null`, and `onStatus` still receives `SDK_INIT_FAILED`. If `onStatus` throws, init still continues.
+
+Call `$client->getStatus()` any time to read the current status. After a good start it stays `SDK_INITIALIZED`. Each `init()` creates an independent client with its own status.
+
+```php
+use vwo\VWO;
+use vwo\Enums\SdkStatusCodeEnum;
+
+$vwoClient = VWO::init([
+  'sdkKey' => 'vwo_sdk_key',
+  'accountId' => 'vwo_account_id',
+  'onStatus' => function ($status) {
+    echo $status . PHP_EOL;
+    // SDK_INITIALIZING, SDK_INITIALIZED, SDK_INIT_FAILED
+  },
+]);
+
+if ($vwoClient) {
+  $status = $vwoClient->getStatus();
+  if ($status === SdkStatusCodeEnum::SDK_INITIALIZED) {
+    // client is ready
+  }
+}
+```
+
 ### User Context
 
-The `context` array uniquely identifies users and is crucial for consistent feature rollouts. A typical `context` includes an `id` for identifying the user. It can also include other attributes that can be used for targeting and segmentation, such as `customVariables`, `userAgent` and `ipAddress`.
+The `context` array uniquely identifies users and is crucial for consistent feature rollouts. A typical `context` includes an `id` for identifying the user. It can also include other attributes that can be used for targeting and segmentation, such as `customVariables`, `customAttributes`, `userAgent` and `ipAddress`.
+
+`customAttributes` are matched by the `custom_attribute` operator in campaign, feature, and holdout segments, with the same operators as custom variables. When campaign pre-segmentation passes, the campaign has no segment, or the user is forced to a variation, every pair is included on the variation-shown event so VWO reports can be segmented on those values. Holdout impressions include every custom attribute for both in holdout and not in holdout, because both counts appear in reports. Impact analysis impressions include every custom attribute for both Flag On and Flag Off, because both groups are counted. If the same key is also in `customVariables`, the custom variable value is sent.
 
 #### Parameters Table
 
 The following table explains all the parameters in the `context` array:
 
-| **Parameter**     | **Description**                                                            | **Required** | **Type** | **Example**                       |
-| ----------------- | -------------------------------------------------------------------------- | ------------ | -------- | --------------------------------- |
-| `id`              | Unique identifier for the user.                                            | Yes          | string   | `'unique_user_id'`                |
-| `customVariables` | Custom attributes for targeting.                                           | No           | array    | `['age' => 25, 'location' => 'US']` |
-| `userAgent`       | User agent string for identifying the user's browser and operating system. | No           | string   | `'Mozilla/5.0 ... Safari/537.36'` |
-| `ipAddress`       | IP address of the user.                                                    | No           | string   | `'1.1.1.1'`                       |
-| `bucketingSeed`   | Custom seed for bucketing logic instead of user ID.                        | No           | string   | `'custom_seed_value'`             |
+| **Parameter**      | **Description**                                                            | **Required** | **Type** | **Example**                       |
+| ------------------ | -------------------------------------------------------------------------- | ------------ | -------- | --------------------------------- |
+| `id`               | Unique identifier for the user.                                            | Yes          | string   | `'unique_user_id'`                |
+| `customVariables`  | Custom variables for targeting.                                            | No           | array    | `['age' => 25, 'location' => 'US']` |
+| `customAttributes` | Custom attributes for targeting. See [User Context](#user-context).        | No           | array    | `['plan' => 'gold']`              |
+| `userAgent`        | User agent string for identifying the user's browser and operating system. | No           | string   | `'Mozilla/5.0 ... Safari/537.36'` |
+| `ipAddress`        | IP address of the user.                                                    | No           | string   | `'1.1.1.1'`                       |
+| `bucketingSeed`    | Custom seed for bucketing logic instead of user ID.                        | No           | string   | `'custom_seed_value'`             |
 
 #### Example
 
@@ -92,6 +123,7 @@ The following table explains all the parameters in the `context` array:
 $userContext = [
   'id' => 'unique_user_id',
   'customVariables' => ['age' => 25, 'location' => 'US'],
+  'customAttributes' => ['plan' => 'gold'],
   'userAgent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
   'ipAddress' => '1.1.1.1',
   'bucketingSeed' => 'custom_seed_value', // Optional: overrides userId for bucketing

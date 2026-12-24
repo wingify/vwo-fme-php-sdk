@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.80.0] - 2026-12-24
+
+### Added
+
+- SDK init lifecycle status. Pass `onStatus` to `VWO::init()` for updates, and call `$client->getStatus()` to read the current status. Both return a name from `SdkStatusCodeEnum`, for example `SDK_INITIALIZED`. `SdkStatusCodeEnum` is exported from `vwo\Enums`.
+
+  `onStatus` is called with `SDK_INITIALIZING` when start begins. If the SDK is ready, you get `SDK_INITIALIZED`. If start failed, you get `SDK_INIT_FAILED`. If settings cannot be fetched or fail schema validation, `init()` still returns the client, and `$client->getStatus()` returns `SDK_INIT_FAILED`. If setup throws before a client is created, or required options are missing, `init()` returns `null`. After a successful start, `getStatus()` stays `SDK_INITIALIZED`. If `onStatus` throws, init still continues.
+
+  ```php
+  use vwo\VWO;
+  use vwo\Enums\SdkStatusCodeEnum;
+
+  $vwoClient = VWO::init([
+      'sdkKey' => '32-alpha-numeric-sdk-key',
+      'accountId' => '123456',
+      'onStatus' => function ($status) {
+          echo $status . PHP_EOL;
+          // SDK_INITIALIZING, SDK_INITIALIZED, SDK_INIT_FAILED
+      },
+  ]);
+
+  $status = $vwoClient->getStatus();
+  echo ($status === SdkStatusCodeEnum::SDK_INITIALIZED) ? 'true' : 'false';
+  ```
+
+- Added `customAttributes` on the user context. Campaign, feature, and holdout segments can target them with the `custom_attribute` operator, using the same operators as custom variables. When pre-segmentation passes, the campaign has no segment, or the user is forced to a variation, every custom attribute is included on the variation-shown event. Holdout impressions include every custom attribute for both in holdout and not in holdout. Impact analysis impressions include every custom attribute for both Flag On and Flag Off. If the same key is also in `customVariables`, that value is sent.
+
+  ```php
+  $flag = $vwoClient->getFlag('feature-key', [
+      'id' => 'user-123',
+      'customAttributes' => ['plan' => 'gold'],
+  ]);
+  ```
+
+### Changed
+
+- Updated `wingify/wingify-fme-php-sdk` dependency to `^2.30.0`.
+
 ## [1.70.0] - 2026-12-07
 
 ### Added
